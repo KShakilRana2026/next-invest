@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>X MONEY | Live Trading</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300;14..32,400;14..32,500;14..32,600;14..32,700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <script src="https://unpkg.com/lightweight-charts@4.1.0/dist/lightweight-charts.standalone.production.js"></script>
+    <style>
+        * { font-family: 'Inter', sans-serif; }
+        body { background: #0B0E11; color: #EAECEF; }
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
+        ::-webkit-scrollbar-track { background: #1E2329; }
+        ::-webkit-scrollbar-thumb { background: #474D57; border-radius: 10px; }
+        @keyframes blinkGreen { 0% { background-color: rgba(14, 203, 129, 0); } 50% { background-color: rgba(14, 203, 129, 0.3); } 100% { background-color: rgba(14, 203, 129, 0); } }
+        @keyframes blinkRed { 0% { background-color: rgba(246, 70, 93, 0); } 50% { background-color: rgba(246, 70, 93, 0.3); } 100% { background-color: rgba(246, 70, 93, 0); } }
+        .flash-green { animation: blinkGreen 0.2s ease-in-out; }
+        .flash-red { animation: blinkRed 0.2s ease-in-out; }
+        button:active { transform: scale(0.97); transition: 0.05s; }
+        .card-bg { background: #0F1115; border-radius: 16px; border: 1px solid #2B3139; }
+        .trade-btn-up { background: linear-gradient(135deg, #0ECB81, #0CA56A); }
+        .trade-btn-down { background: linear-gradient(135deg, #F6465D, #D13A4E); }
+        .countdown-text { font-feature-settings: "tnum"; font-variant-numeric: tabular-nums; }
+        .chart-btn.active { background: #F0B90B; color: #000; border-color: #F0B90B; }
+        .coin-list-dropdown {
+            position: absolute;
+            top: 100%;
+            left: 0;
+            right: 0;
+            background: #1E2329;
+            border: 1px solid #2B3139;
+            border-radius: 12px;
+            max-height: 350px;
+            overflow-y: auto;
+            z-index: 50;
+            display: none;
+        }
+        .coin-list-dropdown.show { display: block; }
+        .coin-search-item:hover { background: #2B3139; cursor: pointer; }
+        .timeframe-btn.active { background: #F0B90B; color: #000; }
+        .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #1E2329; border-radius: 8px; padding: 8px 16px; z-index: 100; }
+    </style>
+</head>
+<body class="p-3 md:p-4 bg-[#0B0E11]">
+    <div id="app">
+        <!-- TOP BAR -->
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-[#0F1115] border border-[#2B3139] rounded-2xl p-3 mb-4 shadow-lg">
+            <div class="flex items-center gap-3">
+                <div class="text-xl font-bold bg-gradient-to-r from-yellow-400 to-yellow-600 bg-clip-text text-transparent">X MONEY</div>
+                <div class="h-6 w-px bg-gray-700"></div>
+                <div class="flex items-center gap-2">
+                    <div class="relative">
+                        <button id="coinSelectorBtn" class="flex items-center gap-2 bg-gray-800 hover:bg-gray-700 px-3 py-1.5 rounded-lg text-sm font-semibold">
+                            <span id="selectedCoinDisplay">BTC/USDT</span>
+                            <i class="fas fa-chevron-down text-xs"></i>
+                        </button>
+                        <div id="coinDropdown" class="coin-list-dropdown">
+                            <div class="p-2 sticky top-0 bg-[#1E2329] border-b border-gray-700">
+                                <input type="text" id="coinSearchInput" placeholder="Search coin..." class="w-full bg-black/60 border border-gray-600 rounded-lg p-2 text-white text-sm">
+                            </div>
+                            <div id="coinListContainer" class="divide-y divide-gray-700"></div>
+                        </div>
+                    </div>
+                    <span id="currentPriceDisplay" class="text-xl font-bold tracking-tight">---</span>
+                    <span id="priceChangePercent" class="text-sm font-medium px-2 py-0.5 rounded bg-gray-800">0.00%</span>
+                </div>
+            </div>
+            <div class="flex gap-5 text-sm">
+                <div><span class="text-gray-400">24h Vol</span> <span id="volumeDisplay" class="font-mono">---</span></div>
+                <div><span class="text-gray-400">24h High</span> <span id="high24h">---</span></div>
+                <div><span class="text-gray-400">24h Low</span> <span id="low24h">---</span></div>
+            </div>
+        </div>
+
+        <!-- MAIN GRID -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 mb-4">
+            <div class="lg:col-span-2"></div>
+            <div class="lg:col-span-7 card-bg p-2">
+                <div class="flex flex-wrap justify-between items-center gap-2 mb-2 px-1">
+                    <div class="flex flex-wrap gap-2">
+                        <button id="candleBtn" class="chart-btn text-xs px-3 py-1 rounded bg-gray-800 text-gray-300 font-semibold active">CANDLE</button>
+                        <button id="lineBtn" class="chart-btn text-xs px-3 py-1 rounded bg-gray-800 text-gray-300 font-semibold">LINE</button>
+                    </div>
+                    <div class="flex flex-wrap gap-1">
+                        <button data-tf="1s" class="timeframe-btn text-xs px-2 py-1 rounded bg-gray-800 text-gray-300">1s</button>
+                        <button data-tf="5s" class="timeframe-btn text-xs px-2 py-1 rounded bg-gray-800 text-gray-300">5s</button>
+                        <button data-tf="15s" class="timeframe-btn text-xs px-2 py-1 rounded bg-gray-800 text-gray-300">15s</button>
+                        <button data-tf="1m" class="timeframe-btn text-xs px-2 py-1 rounded bg-gray-800 text-gray-300">1m</button>
+                        <button data-tf="5m" class="timeframe-btn text-xs px-2 py-1 rounded bg-gray-800 text-gray-300">5m</button>
+                        <button data-tf="15m" class="timeframe-btn text-xs px-2 py-1 rounded bg-gray-800 text-gray-300">15m</button>
+                        <button data-tf="1h" class="timeframe-btn text-xs px-2 py-1 rounded bg-gray-800 text-gray-300">1h</button>
+                        <button data-tf="1d" class="timeframe-btn text-xs px-2 py-1 rounded bg-gray-800 text-gray-300">1d</button>
+                        <button data-tf="1w" class="timeframe-btn text-xs px-2 py-1 rounded bg-gray-800 text-gray-300">1w</button>
+                        <button data-tf="1M" class="timeframe-btn text-xs px-2 py-1 rounded bg-gray-800 text-gray-300">1M</button>
+                        <button data-tf="1y" class="timeframe-btn text-xs px-2 py-1 rounded bg-gray-800 text-gray-300">1y</button>
+                    </div>
+                </div>
+                <div id="chartContainer" style="height: 380px; width: 100%;"></div>
+            </div>
+            <div class="lg:col-span-3 card-bg p-3 space-y-4">
+                <div class="bg-black/30 rounded-xl p-3">
+                    <div class="flex justify-between text-sm"><span class="text-gray-400">💰 USDT Balance</span><span id="balanceDisplay" class="font-mono font-bold text-yellow-400">---</span></div>
+                    <div class="text-[10px] text-gray-500 mt-1">Real Binance • No demo</div>
+                </div>
+                <div class="bg-[#1E2329] rounded-xl p-3 space-y-3">
+                    <div>
+                        <label class="text-xs text-gray-400">Amount (USDT)</label>
+                        <input type="number" id="tradeAmount" placeholder="Min 1 USDT" value="10" class="w-full bg-black/60 border border-gray-600 rounded-lg p-2 text-white text-sm">
+                    </div>
+                    <div>
+                        <label class="text-xs text-gray-400">Expiry Time</label>
+                        <select id="tradeTime" class="w-full bg-black/60 border border-gray-600 rounded-lg p-2 text-white text-sm">
+                            <option value="5">5 seconds</option>
+                            <option value="10" selected>10 seconds</option>
+                            <option value="30">30 seconds</option>
+                            <option value="60">1 minute</option>
+                        </select>
+                    </div>
+                    <div class="flex gap-3 pt-2">
+                        <button id="upBtn" class="flex-1 py-3 rounded-xl text-white font-bold text-lg trade-btn-up flex items-center justify-center gap-2">
+                            <i class="fas fa-arrow-up"></i> UP
+                        </button>
+                        <button id="downBtn" class="flex-1 py-3 rounded-xl text-white font-bold text-lg trade-btn-down flex items-center justify-center gap-2">
+                            <i class="fas fa-arrow-down"></i> DOWN
+                        </button>
+                    </div>
+                    <div class="text-xs text-center text-gray-400" id="payoutInfo">Payout: 50% profit (Win: 1.5x stake)</div>
+                </div>
+                <div class="bg-black/30 rounded-xl p-2">
+                    <div class="text-sm font-semibold mb-2">⏳ Open Trades</div>
+                    <div id="openTradesContainer" class="max-h-48 overflow-y-auto space-y-2"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 gap-4">
+            <div class="card-bg p-3">
+                <div class="text-sm font-semibold mb-2">📜 Trade History</div>
+                <div class="grid grid-cols-5 text-xs text-gray-400 border-b border-gray-700 pb-1 mb-2">
+                    <span>Coin</span><span>Direction</span><span>Amount</span><span>Result</span><span>Time (BD)</span>
+                </div>
+                <div id="historyList" class="max-h-48 overflow-y-auto space-y-1"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast" class="toast hidden"></div>
+
+    <script>
+        // Get user ID from URL
+        const urlParams = new URLSearchParams(window.location.search);
+        const userId = urlParams.get('user_id');
+
+        // API base URL – replace with your actual bot URL (e.g., https://next-invest-bot.onrender.com)
+        const API_BASE = 'https://next-invest-bot.onrender.com/trading/api';
+
+        let balances = { USDT: 0 };
+        let currentSymbol = "BTCUSDT";
+        let currentPrice = 0;
+        let previousPrice = 0;
+        let marketData = {};
+        let allCoins = [];
+
+        let openTrades = [];
+        let tradeHistory = [];
+        let payoutMultiplier = 1.5;
+
+        let chart = null;
+        let candleSeries = null;
+        let lineSeries = null;
+        let chartMode = 'candle';
+        let currentTimeframe = '1m';
+        let ws = null;
+
+        let realTimeCandles = [];
+        let currentRealTimeCandle = null;
+        let lastCandleTime = 0;
+
+        const timeframeSeconds = {
+            '1s': 1, '5s': 5, '15s': 15, '1m': 60, '5m': 300, '15m': 900,
+            '1h': 3600, '1d': 86400, '1w': 604800, '1M': 2592000, '1y': 31536000
+        };
+        const binanceIntervals = {
+            '1m': '1m', '5m': '5m', '15m': '15m', '1h': '1h', '1d': '1d', '1w': '1w', '1M': '1M'
+        };
+
+        // DOM elements
+        const selectedCoinDisplay = document.getElementById('selectedCoinDisplay');
+        const priceDisplay = document.getElementById('currentPriceDisplay');
+        const changePercentSpan = document.getElementById('priceChangePercent');
+        const volumeSpan = document.getElementById('volumeDisplay');
+        const high24hSpan = document.getElementById('high24h');
+        const low24hSpan = document.getElementById('low24h');
+        const balanceDisplay = document.getElementById('balanceDisplay');
+        const tradeAmountInput = document.getElementById('tradeAmount');
+        const tradeTimeSelect = document.getElementById('tradeTime');
+        const upBtn = document.getElementById('upBtn');
+        const downBtn = document.getElementById('downBtn');
+        const openTradesContainer = document.getElementById('openTradesContainer');
+        const historyList = document.getElementById('historyList');
+        const coinSelectorBtn = document.getElementById('coinSelectorBtn');
+        const coinDropdown = document.getElementById('coinDropdown');
+        const coinSearchInput = document.getElementById('coinSearchInput');
+        const coinListContainer = document.getElementById('coinListContainer');
+        const timeframeBtns = document.querySelectorAll('.timeframe-btn');
+        const candleBtn = document.getElementById('candleBtn');
+        const lineBtn = document.getElementById('lineBtn');
+        const payoutInfoSpan = document.getElementById('payoutInfo');
+
+        function showToast(message, isError = false) {
+            const toast = document.getElementById('toast');
+            toast.innerText = message;
+            toast.classList.remove('hidden', 'bg-green-600', 'bg-red-600');
+            toast.classList.add(isError ? 'bg-red-600' : 'bg-green-600');
+            setTimeout(() => toast.classList.add('hidden'), 3000);
+        }
+
+        function formatBDTime() {
+            const now = new Date();
+            const bdTime = new Date(now.getTime() + (6 * 60 * 60 * 1000));
+            return bdTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        }
+
+        async function fetchBalance() {
+            try {
+                const res = await fetch(`${API_BASE}/balance?user_id=${userId}`);
+                const data = await res.json();
+                balances.USDT = data.balance;
+                balanceDisplay.innerText = balances.USDT.toFixed(2);
+            } catch (err) {
+                console.error("Failed to fetch balance", err);
+            }
+        }
+
+        async function fetchSettings() {
+            try {
+                const res = await fetch(`${API_BASE}/settings`);
+                const data = await res.json();
+                payoutMultiplier = data.payout_multiplier;
+                const profitPercent = (payoutMultiplier - 1) * 100;
+                payoutInfoSpan.innerText = `Payout: ${profitPercent}% profit (Win: ${payoutMultiplier}x stake)`;
+                document.getElementById('tradeAmount').min = data.min_trade;
+                document.getElementById('tradeAmount').max = data.max_trade;
+            } catch (err) {
+                console.error("Failed to fetch settings", err);
+            }
+        }
+
+        async function fetchOpenTrades() {
+            try {
+                const res = await fetch(`${API_BASE}/open_trades?user_id=${userId}`);
+                const data = await res.json();
+                openTrades = data;
+                renderOpenTrades();
+            } catch (err) {
+                console.error("Failed to fetch open trades", err);
+            }
+        }
+
+        async function fetchHistory() {
+            try {
+                const res = await fetch(`${API_BASE}/history?user_id=${userId}`);
+                const data = await res.json();
+                tradeHistory = data;
+                renderHistory();
+            } catch (err) {
+                console.error("Failed to fetch history", err);
+            }
+        }
+
+        function renderOpenTrades() {
+            if (!openTradesContainer) return;
+            if (openTrades.length === 0) { openTradesContainer.innerHTML = '<div class="text-center text-gray-500 text-xs">No active trades</div>'; return; }
+            const now = Date.now();
+            openTradesContainer.innerHTML = openTrades.map(trade => {
+                const remaining = Math.max(0, trade.expiryTimestamp - now);
+                const secondsLeft = Math.ceil(remaining / 1000);
+                const coinInfo = allCoins.find(c => c.symbol === trade.symbol) || { base: trade.symbol };
+                return `
+                    <div class="bg-gray-800/50 rounded p-2 text-xs space-y-1">
+                        <div class="flex justify-between"><span class="font-bold">${coinInfo.base} ${trade.direction === 'up' ? '📈 UP' : '📉 DOWN'}</span><span class="text-yellow-400 countdown-text">${secondsLeft}s</span></div>
+                        <div class="flex justify-between"><span>Amount:</span><span>${trade.amount.toFixed(2)} USDT</span></div>
+                        <div class="flex justify-between"><span>Entry:</span><span>${trade.entryPrice.toFixed(2)}</span></div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderHistory() {
+            if (!historyList) return;
+            if (tradeHistory.length === 0) { historyList.innerHTML = '<div class="text-center text-gray-500 text-xs">No trades yet</div>'; return; }
+            historyList.innerHTML = tradeHistory.map(t => `
+                <div class="grid grid-cols-5 text-xs py-1 border-b border-gray-800">
+                    <span>${t.symbol.replace('USDT','')}</span>
+                    <span class="${t.direction === 'UP' ? 'text-green-400' : 'text-red-400'}">${t.direction}</span>
+                    <span>${t.amount.toFixed(2)} USDT</span>
+                    <span class="${t.result.includes('WIN') ? 'text-green-400' : 'text-red-400'}">${t.result}</span>
+                    <span class="text-gray-500">${t.time}</span>
+                </div>
+            `).join('');
+        }
+
+        async function placeTrade(direction) {
+            let amount = parseFloat(tradeAmountInput.value);
+            if (isNaN(amount) || amount <= 0) { showToast("Enter valid amount", true); return; }
+            if (amount > balances.USDT) { showToast("Insufficient balance!", true); return; }
+            const expirySec = parseInt(tradeTimeSelect.value);
+            const entryPrice = currentPrice;
+            if (!entryPrice) { showToast("Price not loaded yet", true); return; }
+
+            try {
+                const res = await fetch(`${API_BASE}/place_trade`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        user_id: userId,
+                        symbol: currentSymbol,
+                        direction: direction,
+                        amount: amount,
+                        entry_price: entryPrice,
+                        expiry_seconds: expirySec
+                    })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    balances.USDT = data.new_balance;
+                    balanceDisplay.innerText = balances.USDT.toFixed(2);
+                    await fetchOpenTrades();
+                    await fetchHistory();
+                    showToast(`Trade placed: ${direction.toUpperCase()} $${amount}`);
+                } else {
+                    showToast(data.error || "Trade failed", true);
+                }
+            } catch (err) {
+                console.error("Trade error", err);
+                showToast("Failed to place trade", true);
+            }
+        }
+
+        // Price and chart logic (unchanged from original)
+        function updatePriceUI() {
+            if (!currentPrice) return;
+            priceDisplay.innerText = currentPrice.toFixed(2);
+            const diff = currentPrice - previousPrice;
+            const percent = previousPrice ? (diff / previousPrice) * 100 : 0;
+            changePercentSpan.innerText = (percent >= 0 ? `+${percent.toFixed(2)}%` : `${percent.toFixed(2)}%`);
+            changePercentSpan.className = `text-sm font-medium px-2 py-0.5 rounded ${percent >= 0 ? 'bg-green-900/60 text-green-400' : 'bg-red-900/60 text-red-400'}`;
+            const flashClass = diff > 0 ? 'flash-green' : (diff < 0 ? 'flash-red' : '');
+            if (flashClass) priceDisplay.classList.add(flashClass);
+            setTimeout(() => priceDisplay.classList.remove('flash-green', 'flash-red'), 200);
+            previousPrice = currentPrice;
+
+            if (marketData[currentSymbol]) {
+                const data = marketData[currentSymbol];
+                if (currentPrice > data.high) data.high = currentPrice;
+                if (currentPrice < data.low) data.low = currentPrice;
+                high24hSpan.innerText = data.high.toFixed(2);
+                low24hSpan.innerText = data.low.toFixed(2);
+                volumeSpan.innerText = data.volume.toFixed(2);
+            }
+        }
+
+        async function fetchAllCoins() {
+            try {
+                const res = await fetch('https://api.binance.com/api/v3/exchangeInfo');
+                const data = await res.json();
+                const symbols = data.symbols.filter(s => s.quoteAsset === 'USDT' && s.status === 'TRADING');
+                allCoins = symbols.map(s => ({
+                    symbol: s.symbol,
+                    base: s.baseAsset,
+                    display: `${s.baseAsset}/USDT`
+                }));
+                if (allCoins.length > 1000) allCoins = allCoins.slice(0, 1000);
+                await fetch24hData();
+                renderCoinList();
+            } catch (err) {
+                console.warn("Failed to fetch coin list", err);
+                allCoins = [
+                    { symbol: "BTCUSDT", base: "BTC", display: "BTC/USDT" },
+                    { symbol: "ETHUSDT", base: "ETH", display: "ETH/USDT" },
+                    { symbol: "BNBUSDT", base: "BNB", display: "BNB/USDT" },
+                    { symbol: "SOLUSDT", base: "SOL", display: "SOL/USDT" }
+                ];
+                renderCoinList();
+            }
+        }
+
+        async function fetch24hData() {
+            if (!allCoins.length) return;
+            const chunks = [];
+            for (let i = 0; i < allCoins.length; i += 100) {
+                chunks.push(allCoins.slice(i, i+100));
+            }
+            for (const chunk of chunks) {
+                const symbolsParam = chunk.map(c => `"${c.symbol}"`).join(',');
+                try {
+                    const res = await fetch(`https://api.binance.com/api/v3/ticker/24hr?symbols=[${symbolsParam}]`);
+                    const data = await res.json();
+                    for (const item of data) {
+                        marketData[item.symbol] = {
+                            price: parseFloat(item.lastPrice),
+                            high: parseFloat(item.highPrice),
+                            low: parseFloat(item.lowPrice),
+                            volume: parseFloat(item.volume),
+                            change24: parseFloat(item.priceChangePercent)
+                        };
+                    }
+                } catch (err) { console.warn("24h data fetch error", err); }
+            }
+            if (marketData[currentSymbol]) {
+                currentPrice = marketData[currentSymbol].price;
+                updatePriceUI();
+            }
+            renderCoinList();
+        }
+
+        function renderCoinList(filterText = '') {
+            if (!coinListContainer) return;
+            const filtered = allCoins.filter(coin => 
+                coin.symbol.toLowerCase().includes(filterText.toLowerCase()) ||
+                coin.base.toLowerCase().includes(filterText.toLowerCase())
+            );
+            coinListContainer.innerHTML = filtered.map(coin => {
+                const data = marketData[coin.symbol];
+                const price = data ? data.price : 0;
+                const change = data ? data.change24 : 0;
+                return `
+                    <div class="coin-search-item px-3 py-2 flex justify-between items-center hover:bg-gray-700" data-symbol="${coin.symbol}">
+                        <div><span class="font-medium">${coin.base}</span><span class="text-xs text-gray-400 ml-1">/USDT</span></div>
+                        <div class="text-right">
+                            <div class="text-sm font-mono">${price ? price.toFixed(2) : '---'}</div>
+                            <div class="text-xs ${change >= 0 ? 'text-green-400' : 'text-red-400'}">${change >= 0 ? '▲' : '▼'} ${Math.abs(change).toFixed(2)}%</div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+            document.querySelectorAll('.coin-search-item').forEach(el => {
+                el.addEventListener('click', () => {
+                    const symbol = el.dataset.symbol;
+                    if (symbol) switchCoin(symbol);
+                    coinDropdown.classList.remove('show');
+                });
+            });
+        }
+
+        function initChart() {
+            if (chart) chart.remove();
+            const container = document.getElementById('chartContainer');
+            chart = LightweightCharts.createChart(container, {
+                width: container.clientWidth,
+                height: 380,
+                layout: { background: { color: '#0F1115' }, textColor: '#D1D4DC' },
+                grid: { vertLines: { color: '#2B3139' }, horzLines: { color: '#2B3139' } },
+                crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+                rightPriceScale: { borderColor: '#2B3139' },
+                timeScale: { borderColor: '#2B3139', timeVisible: true, secondsVisible: currentTimeframe === '1s' || currentTimeframe === '5s' || currentTimeframe === '15s' }
+            });
+            candleSeries = chart.addCandlestickSeries({ upColor: '#0ECB81', downColor: '#F6465D', borderVisible: false });
+            lineSeries = chart.addLineSeries({ color: '#F0B90B', lineWidth: 2, priceLineVisible: false, lastValueVisible: true });
+            setChartMode(chartMode);
+            loadHistoricalData();
+        }
+
+        async function loadHistoricalData() {
+            if (!candleSeries) return;
+            if (currentTimeframe === '1s' || currentTimeframe === '5s' || currentTimeframe === '15s') {
+                realTimeCandles = [];
+                currentRealTimeCandle = null;
+                lastCandleTime = 0;
+                candleSeries.setData([]);
+                lineSeries.setData([]);
+                return;
+            }
+            let binanceInterval;
+            let limit = 500;
+            if (currentTimeframe === '1y') {
+                binanceInterval = '1M';
+                limit = 12;
+            } else {
+                binanceInterval = binanceIntervals[currentTimeframe];
+            }
+            if (!binanceInterval) return;
+            try {
+                const url = `https://api.binance.com/api/v3/klines?symbol=${currentSymbol}&interval=${binanceInterval}&limit=${limit}`;
+                const res = await fetch(url);
+                const data = await res.json();
+                const candles = data.map(k => ({
+                    time: Math.floor(k[0] / 1000),
+                    open: parseFloat(k[1]),
+                    high: parseFloat(k[2]),
+                    low: parseFloat(k[3]),
+                    close: parseFloat(k[4])
+                }));
+                candleSeries.setData(candles);
+                lineSeries.setData(candles.map(c => ({ time: c.time, value: c.close })));
+                if (candles.length > 0) {
+                    currentRealTimeCandle = { ...candles[candles.length-1] };
+                    lastCandleTime = currentRealTimeCandle.time;
+                } else {
+                    currentRealTimeCandle = null;
+                    lastCandleTime = 0;
+                }
+            } catch (e) {
+                console.warn("Historical data fetch error", e);
+            }
+        }
+
+        function updateCurrentCandle(price, tradeTimeSec) {
+            if (!candleSeries) return;
+            const intervalSec = timeframeSeconds[currentTimeframe];
+            if (!intervalSec) return;
+            const candleStart = Math.floor(tradeTimeSec / intervalSec) * intervalSec;
+
+            if (currentTimeframe === '1s' || currentTimeframe === '5s' || currentTimeframe === '15s') {
+                if (!currentRealTimeCandle || candleStart !== lastCandleTime) {
+                    if (currentRealTimeCandle) {
+                        realTimeCandles.push(currentRealTimeCandle);
+                        if (realTimeCandles.length > 500) realTimeCandles.shift();
+                        const allCandles = [...realTimeCandles, currentRealTimeCandle];
+                        candleSeries.setData(allCandles.map(c => ({ time: c.time, open: c.open, high: c.high, low: c.low, close: c.close })));
+                        lineSeries.setData(allCandles.map(c => ({ time: c.time, value: c.close })));
+                    }
+                    currentRealTimeCandle = {
+                        time: candleStart,
+                        open: price,
+                        high: price,
+                        low: price,
+                        close: price
+                    };
+                    lastCandleTime = candleStart;
+                } else {
+                    currentRealTimeCandle.high = Math.max(currentRealTimeCandle.high, price);
+                    currentRealTimeCandle.low = Math.min(currentRealTimeCandle.low, price);
+                    currentRealTimeCandle.close = price;
+                    const allCandles = [...realTimeCandles, currentRealTimeCandle];
+                    candleSeries.setData(allCandles.map(c => ({ time: c.time, open: c.open, high: c.high, low: c.low, close: c.close })));
+                    lineSeries.setData(allCandles.map(c => ({ time: c.time, value: c.close })));
+                }
+            } else {
+                if (!currentRealTimeCandle || candleStart !== lastCandleTime) {
+                    if (currentRealTimeCandle) {
+                        candleSeries.update(currentRealTimeCandle);
+                        lineSeries.update({ time: currentRealTimeCandle.time, value: currentRealTimeCandle.close });
+                    }
+                    currentRealTimeCandle = {
+                        time: candleStart,
+                        open: price,
+                        high: price,
+                        low: price,
+                        close: price
+                    };
+                    lastCandleTime = candleStart;
+                    candleSeries.update(currentRealTimeCandle);
+                    lineSeries.update({ time: candleStart, value: price });
+                } else {
+                    currentRealTimeCandle.high = Math.max(currentRealTimeCandle.high, price);
+                    currentRealTimeCandle.low = Math.min(currentRealTimeCandle.low, price);
+                    currentRealTimeCandle.close = price;
+                    candleSeries.update(currentRealTimeCandle);
+                    lineSeries.update({ time: candleStart, value: price });
+                }
+            }
+        }
+
+        function setChartMode(mode) {
+            chartMode = mode;
+            if (mode === 'candle') {
+                candleSeries.applyOptions({ visible: true });
+                lineSeries.applyOptions({ visible: false });
+                candleBtn.classList.add('active', 'bg-yellow-500', 'text-black');
+                candleBtn.classList.remove('bg-gray-800', 'text-gray-300');
+                lineBtn.classList.remove('active', 'bg-yellow-500', 'text-black');
+                lineBtn.classList.add('bg-gray-800', 'text-gray-300');
+            } else {
+                candleSeries.applyOptions({ visible: false });
+                lineSeries.applyOptions({ visible: true });
+                lineBtn.classList.add('active', 'bg-yellow-500', 'text-black');
+                lineBtn.classList.remove('bg-gray-800', 'text-gray-300');
+                candleBtn.classList.remove('active', 'bg-yellow-500', 'text-black');
+                candleBtn.classList.add('bg-gray-800', 'text-gray-300');
+            }
+        }
+
+        async function setTimeframe(tf) {
+            if (tf === currentTimeframe) return;
+            currentTimeframe = tf;
+            timeframeBtns.forEach(btn => {
+                if (btn.dataset.tf === tf) {
+                    btn.classList.add('active', 'bg-yellow-500', 'text-black');
+                    btn.classList.remove('bg-gray-800', 'text-gray-300');
+                } else {
+                    btn.classList.remove('active', 'bg-yellow-500', 'text-black');
+                    btn.classList.add('bg-gray-800', 'text-gray-300');
+                }
+            });
+            realTimeCandles = [];
+            currentRealTimeCandle = null;
+            lastCandleTime = 0;
+            await loadHistoricalData();
+            if (chart) {
+                chart.applyOptions({ timeScale: { secondsVisible: tf === '1s' || tf === '5s' || tf === '15s' } });
+            }
+        }
+
+        function switchCoin(symbol) {
+            if (symbol === currentSymbol) return;
+            currentSymbol = symbol;
+            const coin = allCoins.find(c => c.symbol === symbol) || { display: symbol };
+            selectedCoinDisplay.innerText = coin.display;
+            if (ws) ws.close();
+            connectWebSocket();
+            realTimeCandles = [];
+            currentRealTimeCandle = null;
+            lastCandleTime = 0;
+            loadHistoricalData();
+            if (marketData[currentSymbol]) {
+                currentPrice = marketData[currentSymbol].price;
+                updatePriceUI();
+            } else {
+                fetch24hData();
+            }
+        }
+
+        function connectWebSocket() {
+            const streamName = `${currentSymbol.toLowerCase()}@trade`;
+            const wsUrl = `wss://stream.binance.com:9443/ws/${streamName}`;
+            ws = new WebSocket(wsUrl);
+            ws.onmessage = (event) => {
+                const data = JSON.parse(event.data);
+                if (data.e === 'trade') {
+                    const price = parseFloat(data.p);
+                    const tradeTime = Math.floor(data.T / 1000);
+                    if (!isNaN(price) && price > 0) {
+                        currentPrice = price;
+                        updatePriceUI();
+                        updateCurrentCandle(currentPrice, tradeTime);
+                    }
+                }
+            };
+            ws.onerror = (err) => console.warn("WebSocket error", err);
+            ws.onclose = () => setTimeout(connectWebSocket, 3000);
+        }
+
+        async function init() {
+            if (!userId) {
+                document.body.innerHTML = '<div class="p-8 text-center text-red-500">Error: User ID missing</div>';
+                return;
+            }
+            await fetchBalance();
+            await fetchSettings();
+            await fetchOpenTrades();
+            await fetchHistory();
+            await fetchAllCoins();
+            initChart();
+            connectWebSocket();
+            setInterval(async () => {
+                await fetchOpenTrades();
+                await fetchHistory();
+            }, 2000);
+            upBtn.addEventListener('click', () => placeTrade('up'));
+            downBtn.addEventListener('click', () => placeTrade('down'));
+            candleBtn.addEventListener('click', () => setChartMode('candle'));
+            lineBtn.addEventListener('click', () => setChartMode('line'));
+            coinSelectorBtn.addEventListener('click', (e) => { e.stopPropagation(); coinDropdown.classList.toggle('show'); });
+            document.addEventListener('click', (e) => { if (!coinSelectorBtn.contains(e.target) && !coinDropdown.contains(e.target)) coinDropdown.classList.remove('show'); });
+            coinSearchInput.addEventListener('input', (e) => renderCoinList(e.target.value));
+            timeframeBtns.forEach(btn => {
+                btn.addEventListener('click', () => setTimeframe(btn.dataset.tf));
+            });
+            window.addEventListener('resize', () => { if (chart) chart.applyOptions({ width: document.getElementById('chartContainer').clientWidth }); });
+        }
+        init();
+    </script>
+</body>
+</html>
